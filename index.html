@@ -258,7 +258,8 @@ function render(){
   $("tag").addEventListener("input", update);
   $("fb").addEventListener("click", sendOrder);
   $("webchat").addEventListener("click", () => {
-    if(CRISP_ID && window.$crisp) window.$crisp.push(["do","chat:open"]);
+    const tc = document.getElementById("tcBtn");
+    if(tc) tc.click();
     else toast("Chat trên web đang cập nhật, bạn nhắn qua Zalo giúp shop nhé.");
   });
   update();
@@ -305,18 +306,98 @@ if(CRISP_ID){
 }
 init();
 </script>
-  <!--Start of Tawk.to Script-->
-<script type="text/javascript">
-var Tawk_API=Tawk_API||{}, Tawk_LoadStart=new Date();
-(function(){
-var s1=document.createElement("script"),s0=document.getElementsByTagName("script")[0];
-s1.async=true;
-s1.src='https://embed.tawk.to/6b251bbe1c947343c8218032/1ka4f8oh3';
-s1.charset='UTF-8';
-s1.setAttribute('crossorigin','*');
-s0.parentNode.insertBefore(s1,s0);
-})();
+<!--Start of Thyhayday Chat-->
+<style>
+#tcBtn{position:fixed;right:16px;bottom:16px;z-index:9998;background:#1566b8;color:#fff;border:2px solid #0c2a4a;border-radius:999px;padding:12px 20px;font:800 1rem "Baloo 2",Nunito,sans-serif;box-shadow:0 3px 0 #0c2a4a;cursor:pointer}
+#tcBox{position:fixed;right:12px;bottom:12px;z-index:9999;width:min(360px,calc(100vw - 24px));height:min(520px,calc(100dvh - 24px));background:#fbfdff;border:2px solid #0c2a4a;border-radius:16px;display:none;flex-direction:column;overflow:hidden;font-family:Nunito,system-ui,sans-serif;color:#0c2a4a}
+#tcBox.on{display:flex}
+#tcHead{background:#1566b8;color:#fff;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;font:800 1.05rem "Baloo 2",Nunito,sans-serif}
+#tcHead button{background:none;border:0;color:#fff;font-size:1.4rem;cursor:pointer;line-height:1}
+#tcEmail{padding:12px;background:#e2f0fb;border-bottom:1px solid #c3dbf0;font-size:.9rem}
+#tcEmail form{display:flex;gap:6px;margin-top:6px}
+#tcBox input{flex:1;min-width:0;border:2px solid #0c2a4a;border-radius:10px;padding:9px 10px;font:inherit;background:#fff}
+#tcBox form button{background:#f3c243;border:2px solid #0c2a4a;border-radius:10px;padding:0 14px;font:800 .95rem Nunito,sans-serif;color:#0c2a4a;cursor:pointer}
+#tcMsgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px}
+.tcM{max-width:82%;padding:8px 12px;border-radius:14px;line-height:1.4;word-break:break-word;white-space:pre-wrap;font-size:.95rem}
+.tcM.shop{background:#e2f0fb;align-self:flex-start;border-bottom-left-radius:4px}
+.tcM.me{background:#1566b8;color:#fff;align-self:flex-end;border-bottom-right-radius:4px}
+#tcSend{display:flex;gap:6px;padding:10px;border-top:1px solid #c3dbf0}
+#tcBox :focus-visible,#tcBtn:focus-visible{outline:3px solid #c2392b;outline-offset:2px}
+</style>
+<button id="tcBtn" type="button">Chat với shop</button>
+<div id="tcBox" role="dialog" aria-label="Chat với shop">
+  <div id="tcHead"><span>Chat với shop</span><button id="tcX" type="button" aria-label="Đóng">×</button></div>
+  <div id="tcEmail">Nhập email để shop trả lời bạn kể cả khi bạn thoát web:
+    <form id="tcEmailF"><input id="tcEmailI" type="email" placeholder="tenban@gmail.com" required><button>Xác nhận</button></form>
+  </div>
+  <div id="tcMsgs"><div class="tcM shop">Xin chào! Bạn cần đặt thẻ màu hay hỗ trợ gì cứ nhắn tại đây nhé.</div></div>
+  <form id="tcSend"><input id="tcIn" maxlength="1000" placeholder="Nhập tin nhắn..." autocomplete="off" required><button>Gửi</button></form>
+</div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth, signInAnonymously} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore, doc, setDoc, addDoc, collection, query, orderBy, onSnapshot, serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* DÁN firebaseConfig CỦA BẠN VÀO ĐÂY */
+const firebaseConfig = {
+  apiKey: "AIzaSyCpL1dedegEBqcKpbYLfyoTa1Yn5mRKHVw",
+  authDomain: "thyhayday.firebaseapp.com",
+  projectId: "thyhayday",
+  appId: "1:65412640389:web:3187e1c106fecdf50183ec"
+};
+
+const app = initializeApp(firebaseConfig), auth = getAuth(app), db = getFirestore(app);
+const $ = id => document.getElementById(id);
+let uid = null, email = "", started = false;
+try { email = localStorage.getItem("tc_email") || ""; } catch(e){}
+
+async function start(){
+  if(started) return; started = true;
+  try{
+    await auth.authStateReady();
+    if(!auth.currentUser) await signInAnonymously(auth);
+    uid = auth.currentUser.uid;
+    onSnapshot(query(collection(db,"chats",uid,"messages"), orderBy("createdAt")), snap => {
+      const box = $("tcMsgs");
+      box.replaceChildren(box.firstElementChild);
+      snap.forEach(d => {
+        const m = d.data(), el = document.createElement("div");
+        el.className = "tcM " + (m.from === "admin" ? "shop" : "me");
+        el.textContent = m.text;
+        box.appendChild(el);
+      });
+      box.scrollTop = box.scrollHeight;
+    });
+  }catch(e){ started = false; alert("Không kết nối được chat. Bạn thử tải lại trang nhé."); }
+}
+
+function syncEmail(){ $("tcEmail").style.display = email ? "none" : "block"; }
+syncEmail();
+
+$("tcBtn").onclick = () => { $("tcBox").classList.add("on"); $("tcBtn").style.display = "none"; start(); };
+$("tcX").onclick = () => { $("tcBox").classList.remove("on"); $("tcBtn").style.display = ""; };
+
+$("tcEmailF").onsubmit = async e => {
+  e.preventDefault();
+  email = $("tcEmailI").value.trim();
+  try { localStorage.setItem("tc_email", email); } catch(_){}
+  syncEmail(); await start();
+  try { await setDoc(doc(db,"chats",uid), {email, updatedAt: serverTimestamp()}, {merge:true}); } catch(_){}
+};
+
+$("tcSend").onsubmit = async e => {
+  e.preventDefault();
+  const text = $("tcIn").value.trim();
+  if(!text) return;
+  await start();
+  $("tcIn").value = "";
+  try{
+    await setDoc(doc(db,"chats",uid), {email, lastMsg: text.slice(0,80), unread: true, updatedAt: serverTimestamp()}, {merge:true});
+    await addDoc(collection(db,"chats",uid,"messages"), {text, from:"user", createdAt: serverTimestamp()});
+  }catch(err){ alert("Gửi chưa được, bạn thử lại nhé."); $("tcIn").value = text; }
+};
 </script>
-<!--End of Tawk.to Script-->
+<!--End of Thyhayday Chat-->
+
 </body>
 </html>
